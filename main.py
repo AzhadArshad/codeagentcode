@@ -1,6 +1,7 @@
 import os
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 import argparse
 
 load_dotenv()
@@ -13,9 +14,9 @@ if api_key is None:
 client = genai.Client(api_key=api_key)
 
 # test the client by making a simple request to the Gemini API
-def chat_with_gemini(question): 
+def chat_with_gemini(chat_messages): 
     response = client.models.generate_content(
-    model="gemini-2.5-flash-lite", contents=question
+    model="gemini-2.5-flash-lite", contents=chat_messages
 )   
     if response.text is None:
         print("No text response received.")
@@ -30,20 +31,31 @@ def usage_print(response):
     print("\nUSAGE:")
     print("Prompt token count:", response.usage_metadata.prompt_token_count)
     print("Candidates token count:", response.usage_metadata.candidates_token_count)
-    print("-------------")
+    print("---------"*10)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Chatbot")
     parser.add_argument("user_prompt", type=str, help="User prompt")
+    parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
+
     args = parser.parse_args()
+    messages = [
+    types.Content(
+        role="user",
+        parts=[types.Part(text=args.user_prompt)]
+    )
+]
+    response = chat_with_gemini(messages)
 
-    question = args.user_prompt
-    response = chat_with_gemini(question)
-
+    print("---------"*10)
     print("\nRESPONSE:\n")
     print(response.text)
-    usage_print(response)
+    print("\n---------"*10)
+
+
+    if args.verbose:
+        usage_print(response)
 
 if __name__ == "__main__":
     main()
