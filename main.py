@@ -1,10 +1,12 @@
 import os
+from urllib import response
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 import argparse
 import config
 from schemas import available_functions
+from call_function import call_function
 
 load_dotenv()
 api_key = os.environ.get("GEMINI_API_KEY")
@@ -35,36 +37,56 @@ def usage_print(response):
     print("Candidates token count:", response.usage_metadata.candidates_token_count)
     print("---------"*10)
 
+def agent_loop(user_prompt, verbose=False, max_iterations=20):
+    messages = [
+        types.Content(
+            role="user",
+            parts=[types.Part(text=user_prompt)]
+        )
+    ]
+
+    function_results = []
+
+    for iteration in range(max_iterations):
+        response = chat_with_gemini(messages)
+
+        if not response:
+            print("Error: No response from LLM")
+            break
+
+        if response.candidates:
+            for candidate in response.candidates:
+                messages.append(candidate.content)
+
+        if response.function_calls:
+            for function_call in response.function_calls:
+                if verbose:
+                    print(f" - Calling function: {function_call.name}")
+                result_content = call_function(function_call, verbose=verbose)
+                function_results.append(result_content)
+        else:
+            print("\nFinal response:")
+            print(response.text)
+            return
+
+        # --- FIXED: correctly inject function results ---
+        if function_results:
+            parts_to_add = []
+            for result_content in function_results:
+                parts_to_add.extend(result_content.parts)
+            messages.append(types.Content(role="user", parts=parts_to_add))
+            function_results = []
 
 def main():
-    parser = argparse.ArgumentParser(description="Chatbot")
+    parser = argparse.ArgumentParser(description="Chatbot Agent")
     parser.add_argument("user_prompt", type=str, help="User prompt")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
-
     args = parser.parse_args()
-    messages = [
-    types.Content(
-        role="user",
-        parts=[types.Part(text=args.user_prompt)]
-    )
-]
-    response = chat_with_gemini(messages)
 
+    MAX_ITERATIONS = 20  # safety stop
 
-    print("---------"*10)
-
-    if response.function_calls:
-        for function_call in response.function_calls:
-            print(
-            f"Calling function: {function_call.name}({function_call.args})"
-            )
-    else:
-        print(response.text)
-        print("---------"*10)
-
-
-    if args.verbose:
-        usage_print(response)
+    # Run the agent loop with the user's prompt
+    agent_loop(user_prompt=args.user_prompt, verbose=args.verbose, max_iterations=MAX_ITERATIONS)
 
 if __name__ == "__main__":
     main()
