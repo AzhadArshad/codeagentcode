@@ -3,9 +3,13 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 import argparse
+import config
+from schemas import available_functions
 
 load_dotenv()
 api_key = os.environ.get("GEMINI_API_KEY")
+system_prompt = config.system_prompt
+ai_model = config.ai_model
 
 # If the environment variable wasn't found – i.e., if api_key is None – raise a RuntimeError with a helpful message.
 if api_key is None:
@@ -16,12 +20,10 @@ client = genai.Client(api_key=api_key)
 # test the client by making a simple request to the Gemini API
 def chat_with_gemini(chat_messages): 
     response = client.models.generate_content(
-    model="gemini-2.5-flash-lite", contents=chat_messages
+    model=ai_model, 
+    contents=chat_messages,
+    config=types.GenerateContentConfig(system_instruction=system_prompt,tools=[available_functions]),
 )   
-    if response.text is None:
-        print("No text response received.")
-        return None
-    
     return response
 
 def usage_print(response):
@@ -48,10 +50,17 @@ def main():
 ]
     response = chat_with_gemini(messages)
 
+
     print("---------"*10)
-    print("\nRESPONSE:\n")
-    print(response.text)
-    print("\n---------"*10)
+
+    if response.function_calls:
+        for function_call in response.function_calls:
+            print(
+            f"Calling function: {function_call.name}({function_call.args})"
+            )
+    else:
+        print(response.text)
+        print("---------"*10)
 
 
     if args.verbose:
